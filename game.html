@@ -1,0 +1,2085 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shape Rogue</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #111; overflow: hidden; font-family: 'Segoe UI', sans-serif; }
+  canvas { display: block; }
+
+  /* HUD */
+  #hud {
+    position: fixed; top: 0; left: 0; width: 100%;
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 24px; color: #eee; font-size: 14px;
+    pointer-events: none; z-index: 10;
+    background: linear-gradient(180deg, rgba(0,0,0,.55) 0%, transparent 100%);
+  }
+  #hud .left, #hud .right { display: flex; gap: 20px; align-items: center; }
+  .stat { display: flex; flex-direction: column; align-items: center; }
+  .stat span:first-child { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; opacity: .7; }
+  .stat span:last-child { font-size: 18px; font-weight: 700; }
+
+  #playerHpBar { width: 220px; height: 14px; background: #333; border-radius: 5px; overflow: hidden; position: relative; }
+  #playerHpFill { height: 100%; background: #4f4; border-radius: 5px; transition: width .2s; }
+  #playerHpBar .hp-segments {
+    position: absolute; inset: 0; display: flex;
+  }
+  #playerHpBar .hp-seg {
+    flex: 1; border-right: 1px solid #0006;
+  }
+  #playerHpBar .hp-seg:last-child { border-right: none; }
+
+  /* Upgrade screen */
+  #upgradeOverlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,.82);
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 100; color: #eee;
+  }
+  #upgradeOverlay.active { display: flex; }
+  #upgradeOverlay h2 { font-size: 28px; margin-bottom: 8px; }
+  #upgradeOverlay p { opacity: .6; margin-bottom: 24px; }
+  .upgrade-cards { display: flex; gap: 16px; }
+  .upgrade-card {
+    background: #1a1a2e; border: 2px solid #444; border-radius: 12px;
+    padding: 24px 28px; cursor: pointer; text-align: center; width: 200px;
+    transition: border-color .2s, transform .15s; pointer-events: all;
+  }
+  .upgrade-card:hover { border-color: #7f5; transform: translateY(-4px); }
+  .upgrade-card h3 { font-size: 16px; margin-bottom: 6px; color: #7f5; }
+  .upgrade-card p { font-size: 13px; opacity: .75; margin: 0; }
+
+  /* Game over */
+  #gameOver {
+    position: fixed; inset: 0; background: rgba(0,0,0,.85);
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 200; color: #eee;
+  }
+  #gameOver.active { display: flex; }
+  #gameOver h1 { font-size: 48px; color: #f44; margin-bottom: 12px; }
+  #gameOver p { font-size: 18px; opacity: .7; margin-bottom: 24px; }
+  #restartBtn {
+    background: #f44; color: #fff; border: none; padding: 12px 36px;
+    font-size: 16px; border-radius: 8px; cursor: pointer; pointer-events: all;
+  }
+  #restartBtn:hover { background: #f66; }
+
+  /* Username input on end screens */
+  .username-row { margin: 12px 0; display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .username-row input {
+    padding: 8px 14px; border-radius: 8px; border: 2px solid #555;
+    background: #1a1a2e; color: #eee; font-size: 16px; width: 180px;
+    outline: none; text-align: center;
+  }
+  .username-row input:focus { border-color: #7f5; }
+  .username-row button {
+    padding: 8px 18px; border-radius: 8px; border: none;
+    background: #7f5; color: #111; font-size: 14px; font-weight: 700;
+    cursor: pointer;
+  }
+  .username-row button:hover { background: #9f7; }
+
+  /* Victory screen */
+  #victoryScreen {
+    position: fixed; inset: 0; background: rgba(0,0,0,.88);
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 200; color: #eee;
+  }
+  #victoryScreen.active { display: flex; }
+  #victoryScreen h1 { font-size: 52px; color: #7f5; margin-bottom: 12px; text-shadow: 0 0 30px #7f5; }
+  #victoryScreen p { font-size: 18px; opacity: .7; margin-bottom: 24px; }
+  #victoryRestartBtn {
+    background: #7f5; color: #111; border: none; padding: 12px 36px;
+    font-size: 16px; font-weight: 700; border-radius: 8px; cursor: pointer; pointer-events: all;
+  }
+  #victoryRestartBtn:hover { background: #9f7; }
+
+  /* Start screen */
+  #startScreen {
+    position: fixed; inset: 0; background: rgba(0,0,0,.9);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 300; color: #eee;
+  }
+  #startScreen.hidden { display: none; }
+  #startScreen h1 { font-size: 52px; color: #7f5; margin-bottom: 8px; letter-spacing: 2px; }
+  #startScreen p { opacity: .6; margin-bottom: 32px; font-size: 15px; }
+  #startBtn {
+    background: #7f5; color: #111; border: none; padding: 14px 48px;
+    font-size: 18px; font-weight: 700; border-radius: 8px; cursor: pointer;
+  }
+  #startBtn:hover { background: #9f7; }
+  .controls-info { margin-top: 32px; opacity: .45; font-size: 13px; line-height: 1.7; text-align: center; }
+
+  /* Likert survey overlay */
+  #surveyOverlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,.85);
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 110; color: #eee;
+  }
+  #surveyOverlay.active { display: flex; }
+  #surveyOverlay h2 { font-size: 24px; margin-bottom: 6px; }
+  #surveyOverlay p { opacity: .6; margin-bottom: 20px; font-size: 14px; }
+  .likert-row { display: flex; gap: 12px; margin-bottom: 10px; }
+  .likert-btn {
+    width: 54px; height: 54px; border-radius: 10px; border: 2px solid #555;
+    background: #1a1a2e; color: #eee; font-size: 20px; font-weight: 700;
+    cursor: pointer; transition: border-color .15s, transform .12s, background .15s;
+    pointer-events: all;
+  }
+  .likert-btn:hover { border-color: #7f5; transform: translateY(-3px); background: #253030; }
+  .likert-labels { display: flex; justify-content: space-between; width: 100%; max-width: 420px; font-size: 11px; opacity: .5; }
+
+  /* Continue question */
+  #continueQuestion { display: none; margin-top: 28px; text-align: center; }
+  #continueQuestion h3 { font-size: 20px; margin-bottom: 14px; color: #fa0; }
+  .continue-row { display: flex; gap: 16px; justify-content: center; }
+  .continue-btn {
+    padding: 12px 36px; border-radius: 10px; border: 2px solid #555;
+    background: #1a1a2e; color: #eee; font-size: 18px; font-weight: 700;
+    cursor: pointer; transition: border-color .15s, transform .12s, background .15s;
+  }
+  .continue-btn:hover { border-color: #7f5; transform: translateY(-3px); background: #253030; }
+
+  /* Skill bar */
+  #skillBar {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 10px; z-index: 10; pointer-events: none;
+  }
+  .skill-slot {
+    width: 64px; height: 64px; border-radius: 10px; border: 2px solid #444;
+    background: #1a1a2e; position: relative; overflow: hidden;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .skill-slot.locked { opacity: .35; }
+  .skill-slot .skill-icon { font-size: 24px; z-index: 2; }
+  .skill-slot .skill-key {
+    position: absolute; top: 2px; left: 5px; font-size: 11px; font-weight: 700;
+    color: #fff8; z-index: 2;
+  }
+  .skill-slot .skill-name {
+    font-size: 8px; color: #fff9; margin-top: 2px; text-transform: uppercase;
+    letter-spacing: .5px; z-index: 2;
+  }
+  .skill-slot .cd-overlay {
+    position: absolute; bottom: 0; left: 0; width: 100%;
+    background: #000a; z-index: 3; transition: height 0.1s linear;
+  }
+  .skill-slot .cd-text {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    font-size: 16px; font-weight: 700; color: #fff; z-index: 4; display: none;
+  }
+  .skill-slot.ready { border-color: #7f5; box-shadow: 0 0 10px #7f53; }
+
+  /* Tutorial overlay */
+  #tutorialOverlay {
+    position: fixed; inset: 0; z-index: 500;
+    display: none; cursor: pointer;
+  }
+  #tutorialOverlay.active { display: block; }
+  #tutorialDimTop, #tutorialDimBottom, #tutorialDimLeft, #tutorialDimRight {
+    position: absolute; background: rgba(0,0,0,.82);
+  }
+  #tutorialSpotlight {
+    position: absolute; border: 3px solid #7f5; border-radius: 12px;
+    box-shadow: 0 0 30px #7f55, inset 0 0 20px #7f52;
+    pointer-events: none;
+  }
+  #tutorialTooltip {
+    position: absolute; background: #1a1a2e; border: 2px solid #7f5;
+    border-radius: 12px; padding: 20px 26px; max-width: 380px;
+    color: #eee; z-index: 201;
+  }
+  #tutorialTooltip h3 { font-size: 18px; color: #7f5; margin-bottom: 8px; }
+  #tutorialTooltip p { font-size: 14px; line-height: 1.6; opacity: .85; margin: 0; }
+  #tutorialTooltip .tut-footer {
+    margin-top: 14px; font-size: 12px; opacity: .4; text-align: right;
+  }
+  #tutorialBtn {
+    padding: 10px 28px; background: transparent; color: #7f5;
+    border: 2px solid #7f5; font-size: 15px; font-weight: 700;
+    border-radius: 8px; cursor: pointer; margin-top: 12px;
+  }
+  #tutorialBtn:hover { background: #7f52; }
+</style>
+</head>
+<body>
+
+<!-- Start -->
+<div id="startScreen">
+  <h1>SHAPE ROGUE</h1>
+  <p>A browser roguelite — survive the shapes</p>
+  <p>You are the fabled Triangle swordsman, vanquish your enemies by your blade</p>
+  <button id="startBtn">START</button>
+  <button id="tutorialBtn">TUTORIAL</button>
+  <div class="controls-info">
+    WASD / Arrow Keys — Move<br>
+    Mouse — Aim<br>
+    Left Click / Space — Attack<br>
+    Dash — Shift<br>
+    1 / 2 / 3 — Skills (unlock via level-up)<br>
+    Kill enemies with your blade and skills — all kills count toward your Points!<br>
+    Survive 5 waves of enemies and climb the leaderboard!<br>
+  </div>
+</div>
+
+<!-- HUD -->
+<div id="hud">
+  <div class="left">
+    <div id="playerHpBar">
+      <div id="playerHpFill" style="width:100%"></div>
+      <div class="hp-segments"><div class="hp-seg"></div><div class="hp-seg"></div><div class="hp-seg"></div><div class="hp-seg"></div><div class="hp-seg"></div><div class="hp-seg"></div><div class="hp-seg"></div><div class="hp-seg"></div></div>
+    </div>
+  </div>
+  <div class="right">
+    <div class="stat"><span>Wave</span><span id="waveText">1/5</span></div>
+    <div class="stat"><span>Points</span><span id="pointsText">0</span></div>
+    <div class="stat"><span>Kills</span><span id="killsText">0</span></div>
+  </div>
+</div>
+
+<!-- Skill bar -->
+<div id="skillBar">
+  <div class="skill-slot locked" id="skill-lightning">
+    <span class="skill-key">1</span>
+    <span class="skill-icon">⚡</span>
+    <span class="skill-name">Lightning</span>
+    <div class="cd-overlay" style="height:0%"></div>
+    <span class="cd-text"></span>
+  </div>
+  <div class="skill-slot locked" id="skill-earthquake">
+    <span class="skill-key">2</span>
+    <span class="skill-icon">🌍</span>
+    <span class="skill-name">Earthquake</span>
+    <div class="cd-overlay" style="height:0%"></div>
+    <span class="cd-text"></span>
+  </div>
+  <div class="skill-slot locked" id="skill-meteorite">
+    <span class="skill-key">3</span>
+    <span class="skill-icon">☄️</span>
+    <span class="skill-name">Meteorite</span>
+    <div class="cd-overlay" style="height:0%"></div>
+    <span class="cd-text"></span>
+  </div>
+  <div class="skill-slot locked" id="skill-thunder">
+    <span class="skill-key">4</span>
+    <span class="skill-icon">🌩️</span>
+    <span class="skill-name">Thunder</span>
+    <div class="cd-overlay" style="height:0%"></div>
+    <span class="cd-text"></span>
+  </div>
+</div>
+
+<!-- Likert survey overlay -->
+<div id="surveyOverlay">
+  <h2>WAVE CLEARED!</h2>
+  <p>How fun was that round?</p>
+  <div class="likert-row" id="likertBtns"></div>
+  <div class="likert-labels"><span>1 — Not at all</span><span>7 — Extremely fun</span></div>
+  <div id="continueQuestion">
+    <h3>Do you want to continue?</h3>
+    <div class="continue-row">
+      <button class="continue-btn" data-answer="yes">Yes</button>
+      <button class="continue-btn" data-answer="no">No</button>
+    </div>
+  </div>
+</div>
+
+<!-- Upgrade overlay -->
+<div id="upgradeOverlay">
+  <h2>Choose a skill upgrade</h2>
+  <p>Choose a skill upgrade</p>
+  <div class="upgrade-cards" id="upgradeCards"></div>
+</div>
+
+<!-- Perk overlay (triggered every 50 points) -->
+<div id="perkOverlay" style="position:fixed;inset:0;background:rgba(0,0,0,.82);display:none;flex-direction:column;align-items:center;justify-content:center;z-index:100;color:#eee">
+  <h2 style="font-size:28px;margin-bottom:8px;color:#fa0">50 POINTS BONUS!</h2>
+  <p style="opacity:.6;margin-bottom:24px">Choose a stat perk</p>
+  <div class="upgrade-cards" id="perkCards"></div>
+</div>
+
+<!-- Game Over -->
+<div id="gameOver">
+  <h1>GAME OVER</h1>
+  <p id="finalStats"></p>
+  <div class="username-row">
+    <input type="text" id="gameOverUsername" placeholder="Enter name" maxlength="20">
+    <button id="gameOverSubmitBtn">Submit</button>
+  </div>
+  <div id="gameOverLeaderboard" style="margin:12px 0"></div>
+  <button id="restartBtn">PLAY AGAIN</button>
+</div>
+
+<!-- Victory -->
+<div id="victoryScreen">
+
+  <h1>VICTORY!</h1>
+  <p>You survived all 5 waves!</p>
+  <p id="victoryStats"></p>
+  <div class="username-row">
+    <input type="text" id="victoryUsername" placeholder="Enter name" maxlength="20">
+    <button id="victorySubmitBtn">Submit</button>
+  </div>
+  <div id="victoryLeaderboard" style="margin:12px 0"></div>
+  <button id="victoryRestartBtn">PLAY AGAIN</button>
+</div>
+
+<canvas id="c"></canvas>
+
+<!-- Tutorial overlay -->
+<div id="tutorialOverlay">
+  <div id="tutorialDimTop"></div>
+  <div id="tutorialDimBottom"></div>
+  <div id="tutorialDimLeft"></div>
+  <div id="tutorialDimRight"></div>
+  <div id="tutorialSpotlight"></div>
+  <div id="tutorialTooltip">
+    <h3 id="tutTooltipTitle"></h3>
+    <p id="tutTooltipText"></p>
+    <div class="tut-footer">Click anywhere to continue</div>
+  </div>
+</div>
+
+<script>
+// ——— Canvas Setup ———
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+function resize() { canvas.width = innerWidth; canvas.height = innerHeight; }
+resize();
+addEventListener('resize', resize);
+
+const MAX_WAVES = 5;
+
+// ——— Utility ———
+const rand = (a, b) => Math.random() * (b - a) + a;
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+// ——— Particles ———
+let particles = [];
+function spawnParticles(x, y, color, count = 8, speed = 3) {
+  for (let i = 0; i < count; i++) {
+    const angle = rand(0, Math.PI * 2);
+    const spd = rand(1, speed);
+    particles.push({ x, y, vx: Math.cos(angle) * spd, vy: Math.sin(angle) * spd, life: 1, color, size: rand(2, 5) });
+  }
+}
+function updateParticles(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx; p.y += p.vy;
+    p.life -= dt * 2;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+}
+function drawParticles() {
+  for (const p of particles) {
+    ctx.globalAlpha = p.life;
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ——— Floating Text ———
+let floatingTexts = [];
+function spawnFloatingText(x, y, text, color = '#fff') {
+  floatingTexts.push({ x, y, text, color, life: 1 });
+}
+function updateFloatingTexts(dt) {
+  for (let i = floatingTexts.length - 1; i >= 0; i--) {
+    const t = floatingTexts[i];
+    t.y -= 40 * dt;
+    t.life -= dt * 1.2;
+    if (t.life <= 0) floatingTexts.splice(i, 1);
+  }
+}
+function drawFloatingTexts() {
+  for (const t of floatingTexts) {
+    ctx.globalAlpha = t.life;
+    ctx.fillStyle = t.color;
+    ctx.font = 'bold 16px Segoe UI';
+    ctx.textAlign = 'center';
+    ctx.fillText(t.text, t.x, t.y);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ——— Screen Shake ———
+let shakeAmount = 0;
+function addShake(amt) { shakeAmount = Math.min(shakeAmount + amt, 12); }
+
+// ——— Telemetry ———
+const TELEMETRY_URL = (location.hostname === 'localhost' || location.hostname === '127.0.0.1')
+  ? 'http://localhost:3000/api/telemetry'
+  : '/api/telemetry'; // relative on fly.io
+
+const telemetry = {
+  sessionId: '',
+  ip: null,
+  startTime: null,
+  endTime: null,
+  clicks: 0,
+  attacks: 0,
+  attackHits: 0,
+  skillUses: { lightning: 0, earthquake: 0, meteorite: 0, thunder: 0 },
+  damageTaken: 0,
+  damageDealt: { basic: 0, skill: 0 },
+  hpRecovered: 0,
+  minHp: 100,
+  selections: [],       // ordered list of all perk/skill picks
+  perksChosen: [],
+  skillsChosen: [],
+  wavesReached: 1,
+  finalPoints: 0,
+  finalKills: 0,
+  outcome: null,
+  // Per-wave granular data
+  waveData: [],         // array of per-wave snapshots
+  funRatings: [],       // Likert ratings per wave
+  continueResponses: [], // continue yes/no per wave
+};
+
+// Per-wave tracking state (accumulated during a wave, snapshotted at wave end)
+let waveStats = {};
+function resetWaveStats() {
+  waveStats = {
+    waveNumber: wave,
+    startTime: new Date().toISOString(),
+    endTime: null,
+    hpAtStart: player.hp,
+    hpAtEnd: null,
+    damageTaken: 0,
+    damageDealtBasic: 0,
+    damageDealtSkill: 0,
+    attacks: 0,
+    attackHits: 0,
+    skillUses: { lightning: 0, earthquake: 0, meteorite: 0, thunder: 0 },
+    kills: 0,
+    pointsEarned: 0,
+    cleared: false,
+    skillChosen: null,    // skill/upgrade picked after this wave
+    funRating: null,      // Likert 1-7
+    wantsContinue: null,  // yes or no
+  };
+}
+
+function snapshotWave(cleared) {
+  waveStats.endTime = new Date().toISOString();
+  waveStats.hpAtEnd = player.hp;
+  waveStats.cleared = cleared;
+  telemetry.waveData.push({ ...waveStats });
+}
+
+function resetTelemetry() {
+  telemetry.sessionId = crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
+  telemetry.startTime = new Date().toISOString();
+  telemetry.endTime = null;
+  telemetry.clicks = 0;
+  telemetry.attacks = 0;
+  telemetry.attackHits = 0;
+  telemetry.skillUses = { lightning: 0, earthquake: 0, meteorite: 0, thunder: 0 };
+  telemetry.damageTaken = 0;
+  telemetry.damageDealt = { basic: 0, skill: 0 };
+  telemetry.hpRecovered = 0;
+  telemetry.minHp = 100;
+  telemetry.selections = [];
+  telemetry.perksChosen = [];
+  telemetry.skillsChosen = [];
+  telemetry.wavesReached = 1;
+  telemetry.finalPoints = 0;
+  telemetry.finalKills = 0;
+  telemetry.outcome = null;
+  telemetry.waveData = [];
+  telemetry.funRatings = [];
+  telemetry.continueResponses = [];
+  resetWaveStats();
+}
+
+// Fetch IP once on load
+fetch('https://api.ipify.org?format=json')
+  .then(r => r.json())
+  .then(d => { telemetry.ip = d.ip; })
+  .catch(() => { telemetry.ip = 'unknown'; });
+
+function exportTelemetry() {
+  telemetry.endTime = new Date().toISOString();
+  telemetry.wavesReached = wave;
+  telemetry.finalPoints = points;
+  telemetry.finalKills = kills;
+
+  // POST to backend
+  fetch(TELEMETRY_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(telemetry),
+  }).catch(() => {});
+}
+
+// ——— Likert Survey ———
+function showSurvey(onComplete) {
+  state = 'survey';
+  const container = document.getElementById('likertBtns');
+  container.innerHTML = '';
+  const contQ = document.getElementById('continueQuestion');
+  contQ.style.display = 'none';
+  for (let i = 1; i <= 7; i++) {
+    const btn = document.createElement('button');
+    btn.className = 'likert-btn';
+    btn.textContent = i;
+    btn.onclick = () => {
+      // Record rating for this wave
+      const rating = i;
+      waveStats.funRating = rating;
+      telemetry.funRatings.push({ wave: wave, rating });
+      // Show continue question
+      contQ.style.display = 'block';
+    };
+    container.appendChild(btn);
+  }
+  // Wire up continue buttons
+  contQ.querySelectorAll('.continue-btn').forEach(btn => {
+    btn.onclick = () => {
+      const answer = btn.dataset.answer; // 'yes' or 'no'
+      waveStats.wantsContinue = answer;
+      telemetry.continueResponses.push({ wave: wave, wantsContinue: answer });
+      contQ.style.display = 'none';
+      document.getElementById('surveyOverlay').classList.remove('active');
+      onComplete();
+    };
+  });
+  document.getElementById('surveyOverlay').classList.add('active');
+}
+
+// Track all clicks globally
+addEventListener('click', () => { if (state === 'playing') telemetry.clicks++; });
+
+// ——— Game State ———
+let state = 'start'; // start, playing, upgrading, gameover, paused
+let score = 0, kills = 0, wave = 1;
+let points = 0; // points from all kills (basic + skill)
+let lastPerkThreshold = 0; // track which 50-point milestone was last awarded
+let pendingPerk = false; // whether a perk screen is queued
+
+// ——— Leaderboard (server-backed) ———
+const SCORE_URL = (location.hostname === 'localhost' || location.hostname === '127.0.0.1')
+  ? 'http://localhost:3000/api/score'
+  : '/api/score';
+const LEADERBOARD_URL = (location.hostname === 'localhost' || location.hostname === '127.0.0.1')
+  ? 'http://localhost:3000/api/leaderboard'
+  : '/api/leaderboard';
+
+function submitScore(username) {
+  return fetch(SCORE_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sessionId: telemetry.sessionId,
+      username: username || 'Anonymous',
+      points, wave, kills,
+    }),
+  }).catch(() => {});
+}
+
+async function fetchLeaderboard() {
+  try {
+    const res = await fetch(LEADERBOARD_URL);
+    return await res.json();
+  } catch { return []; }
+}
+
+function renderLeaderboard(lb, highlightPoints) {
+  if (!lb || lb.length === 0) return '<p style="opacity:.5;font-size:13px">No records yet</p>';
+  let html = '<table style="margin:0 auto;text-align:center;border-collapse:collapse;font-size:13px;color:#eee">';
+  html += '<tr style="opacity:.5"><th style="padding:2px 12px">#</th><th style="padding:2px 12px">Name</th><th style="padding:2px 12px">Points</th><th style="padding:2px 12px">Wave</th><th style="padding:2px 12px">Kills</th></tr>';
+  // Show top 10
+  const top10 = lb.slice(0, 10);
+  top10.forEach((e, i) => {
+    const highlight = e.points === highlightPoints ? 'color:#7f5;font-weight:bold' : '';
+    html += `<tr style="${highlight}"><td>${i+1}</td><td>${e.username}</td><td>${e.points}</td><td>${e.wave}/${MAX_WAVES}</td><td>${e.kills}</td></tr>`;
+  });
+  // If player's score is not in top 10, show it separately at the bottom
+  const playerInTop = top10.some(e => e.points === highlightPoints);
+  if (!playerInTop && highlightPoints != null) {
+    // Find player's rank
+    const rank = lb.findIndex(e => e.points === highlightPoints);
+    if (rank >= 0) {
+      const e = lb[rank];
+      html += '<tr><td colspan="5" style="opacity:.3;padding:2px">···</td></tr>';
+      html += `<tr style="color:#7f5;font-weight:bold"><td>${rank+1}</td><td>${e.username}</td><td>${e.points}</td><td>${e.wave}/${MAX_WAVES}</td><td>${e.kills}</td></tr>`;
+    } else {
+      html += '<tr><td colspan="5" style="opacity:.3;padding:2px">···</td></tr>';
+      html += `<tr style="color:#7f5;font-weight:bold"><td>-</td><td>You</td><td>${highlightPoints}</td><td>-</td><td>-</td></tr>`;
+    }
+  }
+  html += '</table>';
+  return html;
+}
+
+// ——— Player ———
+const player = {
+  x: 0, y: 0, size: 18, angle: 0,
+  speed: 260, hp: 100, maxHp: 100,
+  attackDamage: 25, attackRange: 55, attackCooldown: 0.35, attackTimer: 0,
+  attackArc: Math.PI * 0.65,
+  dashSpeed: 700, dashDuration: 0.15, dashCooldown: 0.8,
+  dashTimer: 0, dashCdTimer: 0, isDashing: false,
+  invincible: 0,
+  xp: 0, xpToNext: 5, level: 1,
+  projectiles: false, projDamage: 15, projSpeed: 500, projCooldown: 0.5, projTimer: 0,
+};
+
+// ——— Skills System ———
+const skills = {
+  lightning: {
+    unlocked: false, level: 0,
+    cooldown: 2.5, timer: 0,
+    damage: 120, radius: 80,
+    color: '#4df', name: 'Lightning',
+  },
+  earthquake: {
+    unlocked: false, level: 0,
+    cooldown: 5, timer: 0,
+    damage: 55, radius: 250,
+    color: '#a85', name: 'Earthquake',
+  },
+  meteorite: {
+    unlocked: false, level: 0,
+    cooldown: 10, timer: 0,
+    damage: 500, radius: 45,
+    color: '#f62', name: 'Meteorite',
+  },
+  thunder: {
+    unlocked: false, level: 0,
+    cooldown: 12, timer: 0,
+    damage: 30, radius: 9999,
+    color: '#ff0', name: 'Thunder',
+  },
+};
+
+let skillEffects = [];  // visual effects for active skills
+
+function resetPlayer() {
+  player.x = canvas.width / 2; player.y = canvas.height / 2;
+  player.hp = player.maxHp = 100;
+  player.speed = 260; player.attackDamage = 25;
+  player.attackRange = 55; player.attackCooldown = 0.35; player.attackTimer = 0;
+  player.attackArc = Math.PI * 0.65;
+  player.dashTimer = 0; player.dashCdTimer = 0; player.isDashing = false;
+  player.invincible = 0; player.xp = 0; player.xpToNext = 5; player.level = 1;
+  player.projectiles = false; player.projDamage = 15; player.projTimer = 0;
+  // Reset skills
+  const skillDefaults = {
+    lightning:  { damage: 120, radius: 80,   cooldown: 2.5 },
+    earthquake: { damage: 55,  radius: 250,  cooldown: 5 },
+    meteorite:  { damage: 500, radius: 45,   cooldown: 10 },
+    thunder:    { damage: 30,  radius: 9999, cooldown: 12 },
+  };
+  for (const k of Object.keys(skills)) {
+    skills[k].unlocked = false; skills[k].level = 0; skills[k].timer = 0;
+    const d = skillDefaults[k];
+    if (d) { skills[k].damage = d.damage; skills[k].radius = d.radius; skills[k].cooldown = d.cooldown; }
+  }
+  skillEffects = [];
+  updateSkillBarUI();
+}
+
+// ——— Input ———
+const keys = {};
+let mouse = { x: 0, y: 0 };
+let mouseDown = false;
+let attackPressed = false;
+let dashPressed = false;
+
+let skillKeyPressed = { 1: false, 2: false, 3: false, 4: false };
+addEventListener('keydown', e => {
+  keys[e.key.toLowerCase()] = true;
+  if (e.key === ' ') attackPressed = true;
+  if (e.key === 'Shift') dashPressed = true;
+  if (e.key === '1') skillKeyPressed[1] = true;
+  if (e.key === '2') skillKeyPressed[2] = true;
+  if (e.key === '3') skillKeyPressed[3] = true;
+  if (e.key === '4') skillKeyPressed[4] = true;
+  if (e.key === 'Escape') togglePause();
+});
+addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+addEventListener('mousedown', e => { if (e.button === 0) { mouseDown = true; attackPressed = true; } });
+addEventListener('mouseup', e => { if (e.button === 0) mouseDown = false; });
+
+// ——— Enemies ———
+let enemies = [];
+const ENEMY_TYPES = {
+  grunt:    { radius: 16, color: '#f55', hp: 50,  speed: 80,  damage: 10, score: 10, xp: 1 },
+  brute:    { radius: 26, color: '#f80', hp: 150, speed: 50,  damage: 20, score: 25, xp: 2 },
+  dasher:   { radius: 14, color: '#f0f', hp: 40,  speed: 200, damage: 15, score: 20, xp: 2 },
+  sniper:   { radius: 18, color: '#0cf', hp: 60,  speed: 55,  damage: 12, score: 30, xp: 3 },
+  titan:    { radius: 36, color: '#fa0', hp: 400, speed: 35,  damage: 30, score: 60, xp: 5 },
+};
+
+function spawnEnemy(type) {
+  const t = ENEMY_TYPES[type];
+  // Spawn from edges
+  let x, y;
+  const side = Math.floor(rand(0, 4));
+  if (side === 0) { x = rand(0, canvas.width); y = -40; }
+  else if (side === 1) { x = canvas.width + 40; y = rand(0, canvas.height); }
+  else if (side === 2) { x = rand(0, canvas.width); y = canvas.height + 40; }
+  else { x = -40; y = rand(0, canvas.height); }
+
+  enemies.push({
+    x, y, type, radius: t.radius, color: t.color,
+    hp: t.hp, maxHp: t.hp, speed: t.speed, damage: t.damage,
+    score: t.score, xp: t.xp,
+    attackCd: 0, hitFlash: 0,
+    // dasher-specific
+    dashTimer: type === 'dasher' ? rand(1.5, 3) : 0,
+    dashVx: 0, dashVy: 0, isDashing: false, dashDur: 0,
+    // sniper-specific
+    shootTimer: type === 'sniper' ? rand(1.5, 2.5) : 0,
+  });
+}
+
+// ——— Enemy Projectiles ———
+let enemyProjectiles = [];
+
+// ——— Player Projectiles ———
+let playerProjectiles = [];
+
+// ——— Waves ———
+let waveEnemies = [];
+let spawnTimer = 0;
+let waveActive = false;
+
+function buildWave(n) {
+  const list = [];
+  // Base enemies
+  const gruntCount = 3 + n * 2;
+  for (let i = 0; i < gruntCount; i++) list.push('grunt');
+  // Brutes from wave 2
+  if (n >= 2) {
+    const brutes = Math.floor(n / 2);
+    for (let i = 0; i < brutes; i++) list.push('brute');
+  }
+  // Dashers from wave 3
+  if (n >= 3) {
+    const dashers = Math.floor((n - 1) / 2);
+    for (let i = 0; i < dashers; i++) list.push('dasher');
+  }
+  // Snipers from wave 4
+  if (n >= 4) {
+    const snipers = Math.floor((n - 2) / 3);
+    for (let i = 0; i < snipers; i++) list.push('sniper');
+  }
+  // Titan from wave 6+
+  if (n >= 6 && n % 3 === 0) {
+    list.push('titan');
+  }
+  return list;
+}
+
+function startWave(n) {
+  wave = n;
+  // Scale enemy stats with wave
+  const hpMult = 1 + (n - 1) * 0.12;
+  const spdMult = 1 + (n - 1) * 0.03;
+  waveEnemies = buildWave(n);
+  // Apply scaling to type templates isn't needed — we scale on spawn
+  waveActive = true;
+  spawnTimer = 0.5;
+  document.getElementById('waveText').textContent = n;
+}
+
+function spawnScaledEnemy(type) {
+  spawnEnemy(type);
+  const e = enemies[enemies.length - 1];
+  const hpMult = 1 + (wave - 1) * 0.2;
+  const spdMult = 1 + (wave - 1) * 0.06;
+  const dmgMult = 1 + (wave - 1) * 0.15;
+  e.hp = Math.round(e.hp * hpMult);
+  e.maxHp = e.hp;
+  e.speed *= spdMult;
+  e.damage = Math.round(e.damage * dmgMult);
+}
+
+// ——— Upgrades: Skills (after wave) ———
+function getSkillUpgrades() {
+  const list = [];
+
+  // Unlock skills if not yet unlocked
+  if (!skills.lightning.unlocked)
+    list.push({ name: '⚡ Lightning', desc: 'Unlock Lightning (key 1): zaps a small area for high damage', icon: '⚡', color: '#4df',
+      apply: () => { skills.lightning.unlocked = true; skills.lightning.level = 1; updateSkillBarUI(); } });
+  if (!skills.earthquake.unlocked)
+    list.push({ name: '🌍 Earthquake', desc: 'Unlock Earthquake (key 2): shakes a large area for damage', icon: '🌍', color: '#a85',
+      apply: () => { skills.earthquake.unlocked = true; skills.earthquake.level = 1; updateSkillBarUI(); } });
+  if (!skills.meteorite.unlocked)
+    list.push({ name: '☄️ Meteorite', desc: 'Unlock Meteorite (key 3): huge damage to a tiny area, long cooldown', icon: '☄️', color: '#f62',
+      apply: () => { skills.meteorite.unlocked = true; skills.meteorite.level = 1; updateSkillBarUI(); } });
+  if (!skills.thunder.unlocked)
+    list.push({ name: '🌩️ Thunder', desc: 'Unlock Thunder (key 4): weak damage to ALL enemies on the map', icon: '🌩️', color: '#ff0',
+      apply: () => { skills.thunder.unlocked = true; skills.thunder.level = 1; updateSkillBarUI(); } });
+
+  // Skill level-ups (if unlocked)
+  if (skills.lightning.unlocked && skills.lightning.level < 5)
+    list.push({ name: '⚡ Lightning+', desc: `Upgrade Lightning to Lv${skills.lightning.level+1}: +35% dmg, +15% radius`, icon: '⚡', color: '#4df',
+      apply: () => { skills.lightning.level++; skills.lightning.damage = Math.round(skills.lightning.damage * 1.35); skills.lightning.radius *= 1.15; } });
+  if (skills.earthquake.unlocked && skills.earthquake.level < 5)
+    list.push({ name: '🌍 Earthquake+', desc: `Upgrade Earthquake to Lv${skills.earthquake.level+1}: +30% dmg, +10% radius`, icon: '🌍', color: '#a85',
+      apply: () => { skills.earthquake.level++; skills.earthquake.damage = Math.round(skills.earthquake.damage * 1.3); skills.earthquake.radius *= 1.1; } });
+  if (skills.meteorite.unlocked && skills.meteorite.level < 5)
+    list.push({ name: '☄️ Meteorite+', desc: `Upgrade Meteorite to Lv${skills.meteorite.level+1}: +40% dmg, -10% cooldown`, icon: '☄️', color: '#f62',
+      apply: () => { skills.meteorite.level++; skills.meteorite.damage = Math.round(skills.meteorite.damage * 1.4); skills.meteorite.cooldown *= 0.9; } });
+  if (skills.thunder.unlocked && skills.thunder.level < 5)
+    list.push({ name: '🌩️ Thunder+', desc: `Upgrade Thunder to Lv${skills.thunder.level+1}: +40% dmg, -8% cooldown`, icon: '🌩️', color: '#ff0',
+      apply: () => { skills.thunder.level++; skills.thunder.damage = Math.round(skills.thunder.damage * 1.4); skills.thunder.cooldown *= 0.92; } });
+
+  return list;
+}
+
+// ——— Perks: Stat bonuses (every 50 points) ———
+function getStatPerks() {
+  return [
+    { name: '🗡️ Sharp Blades', desc: '+30% attack damage', color: '#7f5',
+      apply: () => { player.attackDamage = Math.round(player.attackDamage * 1.3); } },
+    { name: '⚔️ Long Reach', desc: '+20% attack range', color: '#7f5',
+      apply: () => { player.attackRange *= 1.2; } },
+    { name: '💨 Swift Feet', desc: '+15% move speed', color: '#7f5',
+      apply: () => { player.speed *= 1.15; } },
+    { name: '🛡️ Tough Skin', desc: '+30 max HP & heal', color: '#7f5',
+      apply: () => { player.maxHp += 30; player.hp = player.maxHp; } },
+    { name: '💚 Healing', desc: 'Restore 50% HP', color: '#4f4',
+      apply: () => { player.hp = Math.min(player.maxHp, player.hp + Math.round(player.maxHp * 0.5)); } },
+    { name: '⚡ Quick Strike', desc: '+20% attack speed', color: '#ff0',
+      apply: () => { player.attackCooldown *= 0.8; } },
+  ];
+}
+
+function showUpgrades() {
+  state = 'upgrading';
+  const container = document.getElementById('upgradeCards');
+  container.innerHTML = '';
+  const available = getSkillUpgrades();
+
+  // Pick up to 3 skill options
+  const picks = [];
+  const pool = [...available];
+  while (picks.length < 3 && pool.length > 0) {
+    const idx = Math.floor(rand(0, pool.length));
+    picks.push(pool.splice(idx, 1)[0]);
+  }
+
+  // If no skill upgrades available at all, skip straight to next wave
+  if (picks.length === 0) {
+    state = 'playing';
+    resetWaveStats();
+    startWave(wave + 1);
+    return;
+  }
+
+  for (const up of picks) {
+    const card = document.createElement('div');
+    card.className = 'upgrade-card';
+    card.innerHTML = `<h3 style="color:${up.color}">${up.name}</h3><p>${up.desc}</p>`;
+    card.onclick = () => {
+      up.apply();
+      telemetry.selections.push({ type: 'skill', name: up.name, wave: wave, time: new Date().toISOString() });
+      telemetry.skillsChosen.push(up.name);
+      // Record in last wave's data
+      if (telemetry.waveData.length > 0) telemetry.waveData[telemetry.waveData.length - 1].skillChosen = up.name;
+      document.getElementById('upgradeOverlay').classList.remove('active');
+      state = 'playing';
+      resetWaveStats();
+      startWave(wave + 1);
+    };
+    container.appendChild(card);
+  }
+  document.getElementById('upgradeOverlay').classList.add('active');
+}
+
+function showPerkScreen() {
+  state = 'upgrading';
+  const container = document.getElementById('perkCards');
+  container.innerHTML = '';
+  const allPerks = getStatPerks();
+
+  // Pick 3 random perks
+  const picks = [];
+  const pool = [...allPerks];
+  while (picks.length < 3 && pool.length > 0) {
+    const idx = Math.floor(rand(0, pool.length));
+    picks.push(pool.splice(idx, 1)[0]);
+  }
+
+  for (const up of picks) {
+    const card = document.createElement('div');
+    card.className = 'upgrade-card';
+    card.innerHTML = `<h3 style="color:${up.color}">${up.name}</h3><p>${up.desc}</p>`;
+    card.onclick = () => {
+      const hpBefore = player.hp;
+      up.apply();
+      const hpGain = player.hp - hpBefore;
+      if (hpGain > 0) telemetry.hpRecovered += hpGain;
+      telemetry.selections.push({ type: 'perk', name: up.name, points: points, time: new Date().toISOString() });
+      telemetry.perksChosen.push(up.name);
+      document.getElementById('perkOverlay').style.display = 'none';
+      pendingPerk = false;
+      state = 'playing';
+    };
+    container.appendChild(card);
+  }
+  document.getElementById('perkOverlay').style.display = 'flex';
+}
+
+function checkPointMilestone() {
+  const threshold = Math.floor(points / 50) * 50;
+  if (threshold > lastPerkThreshold && threshold > 0) {
+    lastPerkThreshold = threshold;
+    pendingPerk = true;
+  }
+}
+
+// ——— Skill Bar UI ———
+function updateSkillBarUI() {
+  for (const [key, skill] of Object.entries(skills)) {
+    const el = document.getElementById('skill-' + key);
+    if (!el) continue;
+    if (skill.unlocked) {
+      el.classList.remove('locked');
+    } else {
+      el.classList.add('locked');
+    }
+  }
+}
+function updateSkillCooldownUI() {
+  const mapping = { lightning: 'lightning', earthquake: 'earthquake', meteorite: 'meteorite', thunder: 'thunder' };
+  for (const [key, skill] of Object.entries(skills)) {
+    const el = document.getElementById('skill-' + key);
+    if (!el) continue;
+    const cdOverlay = el.querySelector('.cd-overlay');
+    const cdText = el.querySelector('.cd-text');
+    if (!skill.unlocked) continue;
+    if (skill.timer > 0) {
+      const pct = (skill.timer / skill.cooldown) * 100;
+      cdOverlay.style.height = pct + '%';
+      cdText.style.display = 'block';
+      cdText.textContent = Math.ceil(skill.timer);
+      el.classList.remove('ready');
+    } else {
+      cdOverlay.style.height = '0%';
+      cdText.style.display = 'none';
+      el.classList.add('ready');
+    }
+  }
+}
+
+// ——— Skill Execution ———
+function castLightning() {
+  const s = skills.lightning;
+  if (!s.unlocked || s.timer > 0) return;
+  s.timer = s.cooldown;
+  telemetry.skillUses.lightning++;
+  waveStats.skillUses.lightning++;
+  // Target: mouse position
+  const tx = mouse.x, ty = mouse.y;
+  // Damage enemies in radius (variable ±30%)
+  let totalDmg = 0;
+  for (const e of enemies) {
+    if (dist({x: tx, y: ty}, e) < s.radius + e.radius) {
+      const dmg = Math.round(s.damage * rand(0.7, 1.3));
+      damageEnemy(e, dmg, 'skill');
+      totalDmg += dmg;
+    }
+  }
+  addShake(8);
+  // Visual effect
+  skillEffects.push({ type: 'lightning', x: tx, y: ty, radius: s.radius, life: 1, maxLife: 1, color: s.color });
+  spawnParticles(tx, ty, '#4df', 20, 8);
+}
+
+function castEarthquake() {
+  const s = skills.earthquake;
+  if (!s.unlocked || s.timer > 0) return;
+  s.timer = s.cooldown;
+  telemetry.skillUses.earthquake++;
+  waveStats.skillUses.earthquake++;
+  // Centered on player
+  const tx = player.x, ty = player.y;
+  for (const e of enemies) {
+    if (dist({x: tx, y: ty}, e) < s.radius + e.radius) {
+      const dmg = Math.round(s.damage * rand(0.7, 1.3));
+      damageEnemy(e, dmg, 'skill');
+    }
+  }
+  addShake(14);
+  skillEffects.push({ type: 'earthquake', x: tx, y: ty, radius: s.radius, life: 1, maxLife: 1, color: s.color });
+  spawnParticles(tx, ty, '#a85', 30, 10);
+}
+
+function castMeteorite() {
+  const s = skills.meteorite;
+  if (!s.unlocked || s.timer > 0) return;
+  s.timer = s.cooldown;
+  telemetry.skillUses.meteorite++;
+  waveStats.skillUses.meteorite++;
+  const tx = mouse.x, ty = mouse.y;
+  // Delay before impact — use a special effect with windup
+  // Store base damage; actual damage randomized on impact
+  skillEffects.push({ type: 'meteorite-windup', x: tx, y: ty, radius: s.radius, life: 1, maxLife: 1, color: s.color, baseDamage: s.damage, impacted: false });
+}
+
+function meteoriteImpact(fx) {
+  for (const e of enemies) {
+    if (dist({x: fx.x, y: fx.y}, e) < fx.radius + e.radius) {
+      const dmg = Math.round(fx.baseDamage * rand(0.7, 1.3));
+      damageEnemy(e, dmg, 'skill');
+    }
+  }
+  addShake(18);
+  spawnParticles(fx.x, fx.y, '#f62', 35, 12);
+  spawnParticles(fx.x, fx.y, '#fa0', 25, 8);
+  skillEffects.push({ type: 'meteorite-blast', x: fx.x, y: fx.y, radius: fx.radius * 2.5, life: 1, maxLife: 1, color: '#f62' });
+}
+
+function castThunder() {
+  const s = skills.thunder;
+  if (!s.unlocked || s.timer > 0) return;
+  s.timer = s.cooldown;
+  telemetry.skillUses.thunder++;
+  waveStats.skillUses.thunder++;
+  // Hit ALL enemies on the map
+  for (const e of enemies) {
+    const dmg = Math.round(s.damage * rand(0.7, 1.3));
+    damageEnemy(e, dmg, 'skill');
+    // Small lightning bolt on each enemy
+    spawnParticles(e.x, e.y, '#ff0', 5, 4);
+  }
+  addShake(6);
+  // Full-screen flash effect
+  skillEffects.push({ type: 'thunder', x: canvas.width / 2, y: canvas.height / 2, life: 1, maxLife: 1, color: '#ff0' });
+}
+
+// ——— Draw Helpers ———
+function drawTriangle(x, y, size, angle, color, outline = null) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.beginPath();
+  ctx.moveTo(size * 1.2, 0);
+  ctx.lineTo(-size * 0.8, -size * 0.75);
+  ctx.lineTo(-size * 0.5, 0);
+  ctx.lineTo(-size * 0.8, size * 0.75);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  if (outline) { ctx.strokeStyle = outline; ctx.lineWidth = 2; ctx.stroke(); }
+  ctx.restore();
+}
+
+function drawHealthBar(x, y, w, h, ratio, bgColor = '#333', fgColor = '#4f4') {
+  ctx.fillStyle = bgColor;
+  ctx.fillRect(x - w / 2, y, w, h);
+
+  // Masked/fuzzy health: snap to rough segments so player can't tell exact HP
+  const segments = 6;
+  const fuzzyRatio = clamp(Math.ceil(ratio * segments) / segments, 0, 1);
+  // Add slight visual jitter to the boundary
+  const jitter = ratio > 0 && ratio < 1 ? rand(-0.03, 0.03) : 0;
+  const displayRatio = clamp(fuzzyRatio + jitter, 0, 1);
+
+  const fillColor = displayRatio > 0.5 ? '#4f4' : displayRatio > 0.25 ? '#ff0' : '#f44';
+  ctx.fillStyle = fillColor;
+  ctx.fillRect(x - w / 2, y, w * displayRatio, h);
+
+  // Draw segment dividers to mask exact value
+  ctx.strokeStyle = '#0006';
+  ctx.lineWidth = 1;
+  for (let i = 1; i < segments; i++) {
+    const sx = x - w / 2 + (w / segments) * i;
+    ctx.beginPath();
+    ctx.moveTo(sx, y);
+    ctx.lineTo(sx, y + h);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = '#0004';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x - w / 2, y, w, h);
+}
+
+function drawCircleEnemy(e) {
+  // Hit flash
+  const col = e.hitFlash > 0 ? '#fff' : e.color;
+
+  // Glow
+  ctx.save();
+  ctx.shadowColor = e.color;
+  ctx.shadowBlur = 12;
+  ctx.beginPath();
+  ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2);
+  ctx.fillStyle = col;
+  ctx.fill();
+  ctx.restore();
+
+  // Inner ring
+  ctx.beginPath();
+  ctx.arc(e.x, e.y, e.radius * 0.6, 0, Math.PI * 2);
+  ctx.fillStyle = '#0003';
+  ctx.fill();
+
+  // Type icon (letter)
+  ctx.fillStyle = '#fff';
+  ctx.font = `bold ${e.radius * 0.8}px Segoe UI`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const letter = e.type[0].toUpperCase();
+  ctx.fillText(letter, e.x, e.y + 1);
+
+  // Health bar
+  const barW = e.radius * 2.2;
+  const barH = 5;
+  const barY = e.y - e.radius - 12;
+  drawHealthBar(e.x, barY, barW, barH, e.hp / e.maxHp);
+}
+
+// ——— Slash visual ———
+let slashEffects = [];
+function spawnSlash(x, y, angle, range, arc) {
+  slashEffects.push({ x, y, angle, range, arc, life: 1 });
+}
+function drawSlashEffects() {
+  for (let i = slashEffects.length - 1; i >= 0; i--) {
+    const s = slashEffects[i];
+    ctx.save();
+    ctx.globalAlpha = s.life * 0.5;
+    ctx.translate(s.x, s.y);
+    ctx.rotate(s.angle);
+    ctx.beginPath();
+    ctx.arc(0, 0, s.range, -s.arc / 2, s.arc / 2);
+    ctx.lineTo(0, 0);
+    ctx.closePath();
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+    ctx.restore();
+    s.life -= 0.07;
+    if (s.life <= 0) slashEffects.splice(i, 1);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ——— Skill Visual Effects ———
+function drawSkillEffects() {
+  for (const fx of skillEffects) {
+    ctx.save();
+    if (fx.type === 'lightning') {
+      // Expanding electric ring
+      const progress = 1 - fx.life;
+      ctx.globalAlpha = fx.life * 0.7;
+      // Outer ring
+      ctx.beginPath();
+      ctx.arc(fx.x, fx.y, fx.radius * (0.5 + progress * 0.5), 0, Math.PI * 2);
+      ctx.strokeStyle = '#4df';
+      ctx.lineWidth = 4 * fx.life;
+      ctx.shadowColor = '#4df';
+      ctx.shadowBlur = 25;
+      ctx.stroke();
+      // Inner flash
+      ctx.beginPath();
+      ctx.arc(fx.x, fx.y, fx.radius * 0.3 * fx.life, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff';
+      ctx.fill();
+      // Lightning bolts (zigzag lines from center)
+      const bolts = 6;
+      for (let b = 0; b < bolts; b++) {
+        const ang = (b / bolts) * Math.PI * 2 + progress * 2;
+        ctx.beginPath();
+        ctx.moveTo(fx.x, fx.y);
+        let bx = fx.x, by = fx.y;
+        const segments = 5;
+        for (let s = 0; s < segments; s++) {
+          const step = fx.radius / segments;
+          bx += Math.cos(ang) * step + rand(-12, 12);
+          by += Math.sin(ang) * step + rand(-12, 12);
+          ctx.lineTo(bx, by);
+        }
+        ctx.strokeStyle = '#4df';
+        ctx.lineWidth = 2 * fx.life;
+        ctx.stroke();
+      }
+    } else if (fx.type === 'earthquake') {
+      // Expanding concentric rings from player
+      const progress = 1 - fx.life;
+      ctx.globalAlpha = fx.life * 0.5;
+      for (let r = 0; r < 3; r++) {
+        const ringProgress = clamp(progress * 3 - r * 0.3, 0, 1);
+        if (ringProgress <= 0) continue;
+        ctx.beginPath();
+        ctx.arc(fx.x, fx.y, fx.radius * ringProgress, 0, Math.PI * 2);
+        ctx.strokeStyle = '#a85';
+        ctx.lineWidth = (4 - r) * fx.life;
+        ctx.shadowColor = '#a85';
+        ctx.shadowBlur = 15;
+        ctx.stroke();
+      }
+      // Ground cracks (random lines)
+      ctx.globalAlpha = fx.life * 0.6;
+      const cracks = 10;
+      for (let c = 0; c < cracks; c++) {
+        const ang = (c / cracks) * Math.PI * 2;
+        const len = fx.radius * progress * rand(0.3, 0.9);
+        ctx.beginPath();
+        ctx.moveTo(fx.x, fx.y);
+        let cx = fx.x, cy = fx.y;
+        for (let s = 0; s < 4; s++) {
+          cx += Math.cos(ang) * (len / 4) + rand(-8, 8);
+          cy += Math.sin(ang) * (len / 4) + rand(-8, 8);
+          ctx.lineTo(cx, cy);
+        }
+        ctx.strokeStyle = '#c96';
+        ctx.lineWidth = 2 * fx.life;
+        ctx.stroke();
+      }
+    } else if (fx.type === 'meteorite-windup') {
+      // Target reticle on ground + falling meteor
+      const progress = 1 - fx.life;
+      // Target circle (pulsing)
+      ctx.globalAlpha = 0.3 + Math.sin(progress * 20) * 0.2;
+      ctx.beginPath();
+      ctx.arc(fx.x, fx.y, fx.radius * 1.5, 0, Math.PI * 2);
+      ctx.strokeStyle = '#f62';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // Crosshair
+      ctx.beginPath();
+      ctx.moveTo(fx.x - fx.radius, fx.y);
+      ctx.lineTo(fx.x + fx.radius, fx.y);
+      ctx.moveTo(fx.x, fx.y - fx.radius);
+      ctx.lineTo(fx.x, fx.y + fx.radius);
+      ctx.strokeStyle = '#f624';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      // Falling meteor (from above)
+      if (progress > 0.2) {
+        const meteorProgress = clamp((progress - 0.2) / 0.5, 0, 1);
+        const meteorY = fx.y - 300 * (1 - meteorProgress);
+        const meteorX = fx.x - 80 * (1 - meteorProgress);
+        ctx.globalAlpha = 0.8;
+        ctx.beginPath();
+        ctx.arc(meteorX, meteorY, 12, 0, Math.PI * 2);
+        ctx.fillStyle = '#f62';
+        ctx.shadowColor = '#f62';
+        ctx.shadowBlur = 20;
+        ctx.fill();
+        // Trail
+        ctx.beginPath();
+        ctx.moveTo(meteorX - 5, meteorY - 5);
+        ctx.lineTo(meteorX - 80 * (1 - meteorProgress), meteorY - 200 * (1 - meteorProgress));
+        ctx.strokeStyle = '#fa06';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+      }
+    } else if (fx.type === 'meteorite-blast') {
+      // Explosion ring
+      const progress = 1 - fx.life;
+      ctx.globalAlpha = fx.life * 0.8;
+      // White flash
+      ctx.beginPath();
+      ctx.arc(fx.x, fx.y, fx.radius * 0.3 * fx.life, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff';
+      ctx.shadowColor = '#f62';
+      ctx.shadowBlur = 40;
+      ctx.fill();
+      // Expanding fire ring
+      ctx.beginPath();
+      ctx.arc(fx.x, fx.y, fx.radius * progress, 0, Math.PI * 2);
+      ctx.strokeStyle = '#f62';
+      ctx.lineWidth = 6 * fx.life;
+      ctx.stroke();
+      // Secondary ring
+      ctx.beginPath();
+      ctx.arc(fx.x, fx.y, fx.radius * progress * 0.6, 0, Math.PI * 2);
+      ctx.strokeStyle = '#fa0';
+      ctx.lineWidth = 3 * fx.life;
+      ctx.stroke();
+    } else if (fx.type === 'thunder') {
+      // Full-screen flash + lightning bolts raining down
+      const progress = 1 - fx.life;
+      // White/yellow screen flash
+      ctx.globalAlpha = fx.life * 0.35;
+      ctx.fillStyle = '#ff0';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      // Random lightning bolts across screen
+      ctx.globalAlpha = fx.life * 0.8;
+      const bolts = 8;
+      for (let b = 0; b < bolts; b++) {
+        const bx = rand(0, canvas.width);
+        const startY = 0;
+        const endY = canvas.height;
+        ctx.beginPath();
+        ctx.moveTo(bx, startY);
+        let cx = bx, cy = startY;
+        const segs = 8;
+        for (let s = 0; s < segs; s++) {
+          cx += rand(-30, 30);
+          cy += (endY - startY) / segs;
+          ctx.lineTo(cx, cy);
+        }
+        ctx.strokeStyle = '#ff0';
+        ctx.lineWidth = rand(1, 3) * fx.life;
+        ctx.shadowColor = '#ff0';
+        ctx.shadowBlur = 15;
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ——— Attack Logic ———
+function performAttack() {
+  spawnSlash(player.x, player.y, player.angle, player.attackRange, player.attackArc);
+  addShake(3);
+  telemetry.attacks++;
+  waveStats.attacks++;
+  let hitAny = false;
+  for (const e of enemies) {
+    const d = dist(player, e);
+    if (d < player.attackRange + e.radius) {
+      let angleTo = Math.atan2(e.y - player.y, e.x - player.x);
+      let diff = angleTo - player.angle;
+      // Normalize
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      if (Math.abs(diff) < player.attackArc / 2) {
+        damageEnemy(e, player.attackDamage);
+        hitAny = true;
+        telemetry.attackHits++;
+        waveStats.attackHits++;
+      }
+    }
+  }
+  if (hitAny) addShake(5);
+}
+
+function damageEnemy(e, dmg, source = 'basic') {
+  e.hp -= dmg;
+  e.hitFlash = 0.12;
+  telemetry.damageDealt[source === 'skill' ? 'skill' : 'basic'] += dmg;
+  if (source === 'skill') waveStats.damageDealtSkill += dmg;
+  else waveStats.damageDealtBasic += dmg;
+  spawnParticles(e.x, e.y, e.color, 6, 4);
+  if (e.hp <= 0) {
+    kills++;
+    score += e.score;
+    player.xp += e.xp;
+    // All kills (basic + skill) earn points
+    waveStats.kills++;
+    points += e.score;
+    waveStats.pointsEarned += e.score;
+    document.getElementById('pointsText').textContent = points;
+    checkPointMilestone();
+    spawnParticles(e.x, e.y, e.color, 16, 6);
+    document.getElementById('killsText').textContent = kills;
+  }
+}
+
+function damagePlayer(dmg) {
+  if (player.invincible > 0 || player.isDashing) return;
+  player.hp -= dmg;
+  telemetry.damageTaken += dmg;
+  waveStats.damageTaken += dmg;
+  if (player.hp < telemetry.minHp) telemetry.minHp = Math.max(0, player.hp);
+  player.invincible = 0.5;
+  addShake(6);
+  spawnParticles(player.x, player.y, '#f44', 10, 5);
+  if (player.hp <= 0) {
+    player.hp = 0;
+    gameOver();
+  }
+}
+
+// ——— Game Over ———
+function gameOver() {
+  snapshotWave(false);
+  state = 'gameover';
+  telemetry.outcome = 'death';
+  exportTelemetry();
+  document.getElementById('finalStats').textContent =
+    `Wave ${wave}/${MAX_WAVES}  •  Points: ${points}`;
+  // Show leaderboard from server
+  const goLb = document.getElementById('gameOverLeaderboard');
+  goLb.innerHTML = '<p style="opacity:.5;font-size:13px">Loading...</p>';
+  fetchLeaderboard().then(lb => {
+    goLb.innerHTML = '<h3 style="font-size:14px;margin-bottom:8px;color:#f88">LEADERBOARD</h3>' + renderLeaderboard(lb, points);
+  });
+  // Reset username input
+  const nameInput = document.getElementById('gameOverUsername');
+  nameInput.value = '';
+  document.getElementById('gameOverSubmitBtn').onclick = () => {
+    submitScore(nameInput.value.trim()).then(() => {
+      fetchLeaderboard().then(lb => {
+        goLb.innerHTML = '<h3 style="font-size:14px;margin-bottom:8px;color:#f88">LEADERBOARD</h3>' + renderLeaderboard(lb, points);
+      });
+    });
+    document.getElementById('gameOverSubmitBtn').disabled = true;
+    document.getElementById('gameOverSubmitBtn').textContent = 'Submitted!';
+  };
+  document.getElementById('gameOverSubmitBtn').disabled = false;
+  document.getElementById('gameOverSubmitBtn').textContent = 'Submit';
+  document.getElementById('gameOver').classList.add('active');
+}
+
+function victory() {
+  state = 'gameover';
+  telemetry.outcome = 'victory';
+  exportTelemetry();
+  document.getElementById('victoryStats').textContent =
+    `Points: ${points}`;
+  // Show leaderboard from server
+  const vLb = document.getElementById('victoryLeaderboard');
+  vLb.innerHTML = '<p style="opacity:.5;font-size:13px">Loading...</p>';
+  fetchLeaderboard().then(lb => {
+    vLb.innerHTML = '<h3 style="font-size:14px;margin-bottom:8px;color:#7f5">LEADERBOARD</h3>' + renderLeaderboard(lb, points);
+  });
+  // Reset username input
+  const nameInput = document.getElementById('victoryUsername');
+  nameInput.value = '';
+  document.getElementById('victorySubmitBtn').onclick = () => {
+    submitScore(nameInput.value.trim()).then(() => {
+      fetchLeaderboard().then(lb => {
+        vLb.innerHTML = '<h3 style="font-size:14px;margin-bottom:8px;color:#7f5">LEADERBOARD</h3>' + renderLeaderboard(lb, points);
+      });
+    });
+    document.getElementById('victorySubmitBtn').disabled = true;
+    document.getElementById('victorySubmitBtn').textContent = 'Submitted!';
+  };
+  document.getElementById('victorySubmitBtn').disabled = false;
+  document.getElementById('victorySubmitBtn').textContent = 'Submit';
+  document.getElementById('victoryScreen').classList.add('active');
+}
+
+function restart() {
+  state = 'playing';
+  score = 0; kills = 0; wave = 1; points = 0;
+  lastPerkThreshold = 0; pendingPerk = false;
+  enemies = []; particles = []; floatingTexts = []; slashEffects = [];
+  enemyProjectiles = []; playerProjectiles = []; skillEffects = [];
+  resetTelemetry();
+  resetPlayer();
+  document.getElementById('gameOver').classList.remove('active');
+  document.getElementById('upgradeOverlay').classList.remove('active');
+  document.getElementById('victoryScreen').classList.remove('active');
+  document.getElementById('perkOverlay').style.display = 'none';
+  document.getElementById('surveyOverlay').classList.remove('active');
+  document.getElementById('pointsText').textContent = '0';
+  startWave(1);
+}
+
+// ——— Main Update ———
+let lastTime = 0;
+function update(time) {
+  requestAnimationFrame(update);
+  const dt = Math.min((time - lastTime) / 1000, 0.05);
+  lastTime = time;
+
+  if (state !== 'playing') return;
+
+  // If tutorial is active, freeze game
+  if (tutorialActive) return;
+
+  // ——— Player movement ———
+  let dx = 0, dy = 0;
+  if (keys['w'] || keys['arrowup']) dy -= 1;
+  if (keys['s'] || keys['arrowdown']) dy += 1;
+  if (keys['a'] || keys['arrowleft']) dx -= 1;
+  if (keys['d'] || keys['arrowright']) dx += 1;
+  if (dx || dy) {
+    const len = Math.hypot(dx, dy);
+    dx /= len; dy /= len;
+  }
+
+  // Dash
+  if (dashPressed && player.dashCdTimer <= 0 && !player.isDashing && (dx || dy)) {
+    player.isDashing = true;
+    player.dashTimer = player.dashDuration;
+    player.dashCdTimer = player.dashCooldown;
+    player.dashDx = dx; player.dashDy = dy;
+    spawnParticles(player.x, player.y, '#7f5', 8, 3);
+  }
+  dashPressed = false;
+
+  if (player.isDashing) {
+    player.x += player.dashDx * player.dashSpeed * dt;
+    player.y += player.dashDy * player.dashSpeed * dt;
+    player.dashTimer -= dt;
+    if (player.dashTimer <= 0) player.isDashing = false;
+    // Trail
+    spawnParticles(player.x, player.y, '#7f58', 2, 1);
+  } else {
+    player.x += dx * player.speed * dt;
+    player.y += dy * player.speed * dt;
+  }
+
+  player.dashCdTimer -= dt;
+  player.invincible -= dt;
+
+  // Clamp to screen
+  player.x = clamp(player.x, player.size, canvas.width - player.size);
+  player.y = clamp(player.y, player.size, canvas.height - player.size);
+
+  // Aim
+  player.angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+
+  // Attack
+  player.attackTimer -= dt;
+  if (attackPressed && player.attackTimer <= 0) {
+    player.attackTimer = player.attackCooldown;
+    performAttack();
+  }
+  attackPressed = mouseDown && player.attackTimer <= 0 ? true : false;
+  if (mouseDown && player.attackTimer <= 0) attackPressed = true;
+
+  // ——— Skills activation ———
+  if (skillKeyPressed[1]) { castLightning(); skillKeyPressed[1] = false; }
+  if (skillKeyPressed[2]) { castEarthquake(); skillKeyPressed[2] = false; }
+  if (skillKeyPressed[3]) { castMeteorite(); skillKeyPressed[3] = false; }
+  if (skillKeyPressed[4]) { castThunder(); skillKeyPressed[4] = false; }
+
+  // Skill cooldown timers
+  for (const s of Object.values(skills)) {
+    if (s.timer > 0) s.timer -= dt;
+    if (s.timer < 0) s.timer = 0;
+  }
+
+  // Skill effects update
+  for (let i = skillEffects.length - 1; i >= 0; i--) {
+    const fx = skillEffects[i];
+    if (fx.type === 'meteorite-windup') {
+      fx.life -= dt * 1.8;  // ~0.55s windup
+      if (fx.life <= 0.3 && !fx.impacted) {
+        fx.impacted = true;
+        meteoriteImpact(fx);
+      }
+      if (fx.life <= 0) skillEffects.splice(i, 1);
+    } else {
+      fx.life -= dt * 2.5;
+      if (fx.life <= 0) skillEffects.splice(i, 1);
+    }
+  }
+
+  updateSkillCooldownUI();
+
+  // Player projectiles
+  if (player.projectiles) {
+    player.projTimer -= dt;
+    if (player.projTimer <= 0) {
+      player.projTimer = player.projCooldown;
+      playerProjectiles.push({
+        x: player.x + Math.cos(player.angle) * 20,
+        y: player.y + Math.sin(player.angle) * 20,
+        vx: Math.cos(player.angle) * player.projSpeed,
+        vy: Math.sin(player.angle) * player.projSpeed,
+        damage: player.projDamage, life: 2, size: 5
+      });
+    }
+  }
+
+  // Update player projectiles
+  for (let i = playerProjectiles.length - 1; i >= 0; i--) {
+    const p = playerProjectiles[i];
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    p.life -= dt;
+    if (p.life <= 0 || p.x < -50 || p.x > canvas.width + 50 || p.y < -50 || p.y > canvas.height + 50) {
+      playerProjectiles.splice(i, 1);
+      continue;
+    }
+    // Check hit enemies
+    for (const e of enemies) {
+      if (dist(p, e) < e.radius + p.size) {
+        damageEnemy(e, p.damage);
+        playerProjectiles.splice(i, 1);
+        break;
+      }
+    }
+  }
+
+  // ——— Spawning ———
+  if (waveActive && waveEnemies.length > 0) {
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) {
+      const type = waveEnemies.shift();
+      spawnScaledEnemy(type);
+      spawnTimer = Math.max(0.3, 1.2 - wave * 0.05);
+    }
+  }
+
+  // ——— Enemies ———
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i];
+    e.hitFlash -= dt;
+    e.attackCd -= dt;
+
+    if (e.hp <= 0) { enemies.splice(i, 1); continue; }
+
+    const d = dist(player, e);
+
+    // Movement AI per type
+    if (e.type === 'dasher') {
+      e.dashTimer -= dt;
+      if (e.isDashing) {
+        e.x += e.dashVx * dt;
+        e.y += e.dashVy * dt;
+        e.dashDur -= dt;
+        spawnParticles(e.x, e.y, e.color, 1, 2);
+        if (e.dashDur <= 0) e.isDashing = false;
+      } else if (e.dashTimer <= 0) {
+        // Dash toward player
+        const ang = Math.atan2(player.y - e.y, player.x - e.x);
+        e.dashVx = Math.cos(ang) * 500;
+        e.dashVy = Math.sin(ang) * 500;
+        e.isDashing = true;
+        e.dashDur = 0.25;
+        e.dashTimer = rand(1.8, 3);
+      } else {
+        // Orbit player
+        const ang = Math.atan2(player.y - e.y, player.x - e.x);
+        const orbitAng = ang + Math.PI / 2;
+        const approachDist = d > 180 ? 1 : (d < 100 ? -0.5 : 0);
+        e.x += (Math.cos(ang) * approachDist + Math.cos(orbitAng) * 0.6) * e.speed * dt;
+        e.y += (Math.sin(ang) * approachDist + Math.sin(orbitAng) * 0.6) * e.speed * dt;
+      }
+    } else if (e.type === 'sniper') {
+      // Keep distance, shoot
+      const ang = Math.atan2(player.y - e.y, player.x - e.x);
+      if (d > 280) {
+        e.x += Math.cos(ang) * e.speed * dt;
+        e.y += Math.sin(ang) * e.speed * dt;
+      } else if (d < 200) {
+        e.x -= Math.cos(ang) * e.speed * dt;
+        e.y -= Math.sin(ang) * e.speed * dt;
+      }
+      e.shootTimer -= dt;
+      if (e.shootTimer <= 0) {
+        e.shootTimer = rand(1.5, 2.5);
+        const a = Math.atan2(player.y - e.y, player.x - e.x);
+        enemyProjectiles.push({
+          x: e.x, y: e.y, vx: Math.cos(a) * 300, vy: Math.sin(a) * 300,
+          damage: e.damage, life: 3, size: 5, color: e.color
+        });
+      }
+    } else {
+      // Move toward player
+      const ang = Math.atan2(player.y - e.y, player.x - e.x);
+      e.x += Math.cos(ang) * e.speed * dt;
+      e.y += Math.sin(ang) * e.speed * dt;
+    }
+
+    // Contact damage
+    if (d < e.radius + player.size && e.attackCd <= 0) {
+      damagePlayer(e.damage);
+      e.attackCd = 0.8;
+    }
+
+    // Enemy-enemy push
+    for (let j = i + 1; j < enemies.length; j++) {
+      const o = enemies[j];
+      const dd = dist(e, o);
+      const minD = e.radius + o.radius;
+      if (dd < minD && dd > 0) {
+        const push = (minD - dd) / 2;
+        const ax = (e.x - o.x) / dd;
+        const ay = (e.y - o.y) / dd;
+        e.x += ax * push; e.y += ay * push;
+        o.x -= ax * push; o.y -= ay * push;
+      }
+    }
+  }
+
+  // ——— Enemy projectiles ———
+  for (let i = enemyProjectiles.length - 1; i >= 0; i--) {
+    const p = enemyProjectiles[i];
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    p.life -= dt;
+    if (p.life <= 0 || p.x < -50 || p.x > canvas.width + 50 || p.y < -50 || p.y > canvas.height + 50) {
+      enemyProjectiles.splice(i, 1); continue;
+    }
+    if (dist(p, player) < player.size + p.size) {
+      damagePlayer(p.damage);
+      enemyProjectiles.splice(i, 1);
+    }
+  }
+
+  // ——— Perk milestone check (every 50 points) ———
+  if (pendingPerk && state === 'playing') {
+    showPerkScreen();
+  }
+
+  // ——— Wave cleared? ———
+  if (waveActive && waveEnemies.length === 0 && enemies.length === 0) {
+    waveActive = false;
+    snapshotWave(true);
+    if (wave >= MAX_WAVES) {
+      // Show survey before victory
+      showSurvey(() => { victory(); });
+    } else {
+      // Show survey, then skill upgrade
+      showSurvey(() => { showUpgrades(); });
+    }
+  }
+
+  // ——— HUD ———
+  const hpRatio = player.hp / player.maxHp;
+  // Mask player HP bar to segments like enemies
+  const pSegments = 8;
+  const fuzzyHp = clamp(Math.ceil(hpRatio * pSegments) / pSegments, 0, 1);
+  const hpColor = fuzzyHp > 0.5 ? '#4f4' : fuzzyHp > 0.25 ? '#ff0' : '#f44';
+  document.getElementById('playerHpFill').style.width = (fuzzyHp * 100) + '%';
+  document.getElementById('playerHpFill').style.background = hpColor;
+
+  // ——— Particles / Floats ———
+  updateParticles(dt);
+  updateFloatingTexts(dt);
+
+  // ——— Shake decay ———
+  shakeAmount *= 0.9;
+  if (shakeAmount < 0.3) shakeAmount = 0;
+
+  // ——— DRAW ———
+  draw();
+}
+
+function draw() {
+  ctx.save();
+  // Shake
+  if (shakeAmount > 0) {
+    ctx.translate(rand(-shakeAmount, shakeAmount), rand(-shakeAmount, shakeAmount));
+  }
+
+  // Background
+  ctx.fillStyle = '#111';
+  ctx.fillRect(-10, -10, canvas.width + 20, canvas.height + 20);
+
+  // Grid
+  ctx.strokeStyle = '#1a1a1a';
+  ctx.lineWidth = 1;
+  const gridSize = 50;
+  for (let x = 0; x < canvas.width; x += gridSize) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+  }
+  for (let y = 0; y < canvas.height; y += gridSize) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+  }
+
+  // Enemies
+  for (const e of enemies) drawCircleEnemy(e);
+
+  // Enemy projectiles
+  for (const p of enemyProjectiles) {
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fillStyle = p.color;
+    ctx.shadowColor = p.color;
+    ctx.shadowBlur = 8;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  // Player projectiles
+  for (const p of playerProjectiles) {
+    ctx.save();
+    ctx.shadowColor = '#7f5';
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = '#7f5';
+    ctx.beginPath();
+    const ang = Math.atan2(p.vy, p.vx);
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(ang + Math.PI / 4);
+    ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
+    ctx.restore();
+    ctx.restore();
+  }
+
+  // Player
+  const playerColor = player.invincible > 0 ? (Math.floor(player.invincible * 20) % 2 ? '#7f5' : '#fff') : '#7f5';
+  drawTriangle(player.x, player.y, player.size, player.angle, playerColor, '#5a3');
+
+  // Slash effects
+  drawSlashEffects();
+
+  // Skill effects
+  drawSkillEffects();
+
+  // Particles
+  drawParticles();
+
+  // Floating text
+  drawFloatingTexts();
+
+  // Arena border
+  ctx.strokeStyle = '#7f533';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(2, 2, canvas.width - 4, canvas.height - 4);
+
+  ctx.restore();
+}
+
+// ——— Render loop for non-playing states ———
+function renderLoop(time) {
+  requestAnimationFrame(renderLoop);
+  if (state === 'playing') return; // handled by update()
+  const dt = Math.min((time - lastTime) / 1000, 0.05);
+  lastTime = time;
+
+  // Just draw background for menus
+  ctx.fillStyle = '#111';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  // Grid
+  ctx.strokeStyle = '#1a1a1a';
+  ctx.lineWidth = 1;
+  const gridSize = 50;
+  for (let x = 0; x < canvas.width; x += gridSize) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+  }
+  for (let y = 0; y < canvas.height; y += gridSize) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+  }
+}
+
+// ——— Buttons ———
+document.getElementById('startBtn').addEventListener('click', () => {
+  if (state === 'paused') {
+    state = 'playing';
+    document.getElementById('startScreen').classList.add('hidden');
+    document.getElementById('startBtn').textContent = 'START';
+  } else {
+    document.getElementById('startScreen').classList.add('hidden');
+    restart();
+    if (firstTimeUser) {
+      firstTimeUser = false;
+      showTutorial();
+    }
+  }
+});
+document.getElementById('restartBtn').addEventListener('click', () => {
+  document.getElementById('gameOver').classList.remove('active');
+  state = 'start';
+  document.getElementById('startScreen').classList.remove('hidden');
+  document.getElementById('startBtn').textContent = 'START';
+});
+document.getElementById('victoryRestartBtn').addEventListener('click', () => {
+  document.getElementById('victoryScreen').classList.remove('active');
+  state = 'start';
+  document.getElementById('startScreen').classList.remove('hidden');
+  document.getElementById('startBtn').textContent = 'START';
+});
+
+// ——— Bootstrap ———
+
+// ——— Tutorial System ———
+const TUTORIAL_STEPS = [
+  {
+    target: 'playerHpBar',
+    title: 'Health Bar',
+    text: 'This is your HP bar. It shows how much health you have left. When it reaches zero, the game is over. Keep an eye on it during combat!',
+    position: 'below',
+  },
+  {
+    target: 'hud-right',
+    title: 'Points & Stats',
+    text: 'These show your current Wave, Points, and Kills. All kills — whether from your sword or your skills — count toward your Points score!',
+
+    position: 'below',
+  },
+  {
+    target: 'skillBar',
+    title: 'Skill Bar',
+    text: 'These are your skills — Lightning (1), Earthquake (2), Meteorite (3), and Thunder (4). Skills start locked and are unlocked as upgrades between waves. They have cooldowns shown by the dark overlay.',
+    position: 'above',
+  },
+  {
+    target: 'controls-info-ref',
+    title: 'Controls',
+    text: 'WASD or Arrow Keys to move. Mouse to aim. Left Click or Space to attack with your sword. Shift to dash. Number keys 1-4 to use skills once unlocked.',
+    position: 'center',
+  },
+];
+
+let tutorialStep = 0;
+let tutorialActive = false;
+
+function positionTutorial(step) {
+  const overlay = document.getElementById('tutorialOverlay');
+  const spotlight = document.getElementById('tutorialSpotlight');
+  const tooltip = document.getElementById('tutorialTooltip');
+  const dimTop = document.getElementById('tutorialDimTop');
+  const dimBottom = document.getElementById('tutorialDimBottom');
+  const dimLeft = document.getElementById('tutorialDimLeft');
+  const dimRight = document.getElementById('tutorialDimRight');
+  const title = document.getElementById('tutTooltipTitle');
+  const text = document.getElementById('tutTooltipText');
+
+  title.textContent = `${tutorialStep + 1}/${TUTORIAL_STEPS.length} — ${step.title}`;
+  text.textContent = step.text;
+
+  let rect;
+  if (step.target === 'hud-right') {
+    // Target the right side of the HUD (Wave/Points/Kills)
+    const hudRight = document.querySelector('#hud .right');
+    rect = hudRight.getBoundingClientRect();
+  } else if (step.target === 'controls-info-ref') {
+    // No spotlight box — full screen dim with centered tooltip only
+    rect = null;
+  } else {
+    const el = document.getElementById(step.target);
+    rect = el.getBoundingClientRect();
+  }
+
+  const W = window.innerWidth, H = window.innerHeight;
+
+  if (rect === null) {
+    // No spotlight — full screen dim, centered tooltip
+    spotlight.style.display = 'none';
+    dimTop.style.left = '0'; dimTop.style.top = '0';
+    dimTop.style.width = W + 'px'; dimTop.style.height = H + 'px';
+    dimBottom.style.width = '0'; dimBottom.style.height = '0';
+    dimLeft.style.width = '0'; dimLeft.style.height = '0';
+    dimRight.style.width = '0'; dimRight.style.height = '0';
+
+    tooltip.style.top = '50%';
+    tooltip.style.left = '50%';
+    tooltip.style.bottom = '';
+    tooltip.style.transform = 'translate(-50%, -50%)';
+    return;
+  }
+
+  // Reset for normal steps
+  spotlight.style.display = '';
+  tooltip.style.transform = '';
+
+  const pad = 14;
+  const sx = rect.left - pad;
+  const sy = rect.top - pad;
+  const sw = rect.width + pad * 2;
+  const sh = rect.height + pad * 2;
+
+  // Position spotlight
+  spotlight.style.left = sx + 'px';
+  spotlight.style.top = sy + 'px';
+  spotlight.style.width = sw + 'px';
+  spotlight.style.height = sh + 'px';
+
+  // Dim areas (4 rectangles around the spotlight)
+  dimTop.style.left = '0'; dimTop.style.top = '0';
+  dimTop.style.width = W + 'px'; dimTop.style.height = sy + 'px';
+
+  dimBottom.style.left = '0'; dimBottom.style.top = (sy + sh) + 'px';
+  dimBottom.style.width = W + 'px'; dimBottom.style.height = (H - sy - sh) + 'px';
+
+  dimLeft.style.left = '0'; dimLeft.style.top = sy + 'px';
+  dimLeft.style.width = sx + 'px'; dimLeft.style.height = sh + 'px';
+
+  dimRight.style.left = (sx + sw) + 'px'; dimRight.style.top = sy + 'px';
+  dimRight.style.width = (W - sx - sw) + 'px'; dimRight.style.height = sh + 'px';
+
+  // Position tooltip
+  if (step.position === 'below') {
+    tooltip.style.top = (sy + sh + 16) + 'px';
+    tooltip.style.left = Math.max(10, Math.min(sx, W - 400)) + 'px';
+    tooltip.style.bottom = '';
+  } else if (step.position === 'above') {
+    tooltip.style.bottom = (H - sy + 16) + 'px';
+    tooltip.style.left = Math.max(10, sx) + 'px';
+    tooltip.style.top = '';
+  } else {
+    // center
+    tooltip.style.top = (sy + sh + 16) + 'px';
+    tooltip.style.left = (W / 2 - 190) + 'px';
+    tooltip.style.bottom = '';
+  }
+}
+
+function showTutorial() {
+  tutorialStep = 0;
+  tutorialActive = true;
+  // Hide start screen so tutorial overlays are visible on game canvas
+  document.getElementById('startScreen').classList.add('hidden');
+  const overlay = document.getElementById('tutorialOverlay');
+  overlay.classList.add('active');
+  // Make HUD visible during tutorial
+  document.getElementById('hud').style.display = 'flex';
+  document.getElementById('skillBar').style.display = 'flex';
+  positionTutorial(TUTORIAL_STEPS[0]);
+}
+
+function advanceTutorial() {
+  tutorialStep++;
+  if (tutorialStep >= TUTORIAL_STEPS.length) {
+    endTutorial();
+    return;
+  }
+  positionTutorial(TUTORIAL_STEPS[tutorialStep]);
+}
+
+function endTutorial() {
+  tutorialActive = false;
+  document.getElementById('tutorialOverlay').classList.remove('active');
+  if (state === 'start') {
+    // Return to start screen
+    document.getElementById('startScreen').classList.remove('hidden');
+    document.getElementById('hud').style.display = '';
+    document.getElementById('skillBar').style.display = '';
+  } else if (state === 'playing' || state === 'paused') {
+    // Resume gameplay
+    state = 'playing';
+    document.getElementById('startScreen').classList.add('hidden');
+    document.getElementById('hud').style.display = '';
+    document.getElementById('skillBar').style.display = '';
+  }
+}
+
+document.getElementById('tutorialOverlay').addEventListener('click', () => {
+  advanceTutorial();
+});
+
+document.getElementById('tutorialBtn').addEventListener('click', () => {
+  showTutorial();
+});
+
+// ——— Pause Menu ———
+function togglePause() {
+  if (tutorialActive) return; // don't interfere with tutorial
+  if (state === 'playing') {
+    state = 'paused';
+    document.getElementById('startScreen').classList.remove('hidden');
+    document.getElementById('startBtn').textContent = 'RESUME';
+  } else if (state === 'paused') {
+    state = 'playing';
+    document.getElementById('startScreen').classList.add('hidden');
+    document.getElementById('startBtn').textContent = 'START';
+  }
+}
+
+// ——— First-time IP detection ———
+const CHECK_IP_URL = (location.hostname === 'localhost' || location.hostname === '127.0.0.1')
+  ? 'http://localhost:3000/api/check-ip'
+  : '/api/check-ip';
+
+let firstTimeUser = false;
+fetch(CHECK_IP_URL).then(r => r.json()).then(data => {
+  if (data.firstTime) firstTimeUser = true;
+}).catch(() => {});
+
+requestAnimationFrame(update);
+requestAnimationFrame(renderLoop);
+</script>
+</body>
+</html>
